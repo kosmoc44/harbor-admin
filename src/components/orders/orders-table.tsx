@@ -47,6 +47,7 @@ export function OrdersTable() {
     () => [
       {
         id: "select",
+        meta: { hideOnPhone: true },
         header: ({ table }) => (
           <Checkbox
             aria-label="Select all on this page"
@@ -85,7 +86,7 @@ export function OrdersTable() {
       },
       {
         accessorKey: "date",
-        meta: { label: "Date" },
+        meta: { label: "Date", hideOnPhone: true },
         header: ({ column }) => <SortableHeader column={column} title="Date" />,
         cell: ({ row }) => formatDate(row.original.date),
         enableGlobalFilter: false,
@@ -99,7 +100,7 @@ export function OrdersTable() {
       },
       {
         accessorKey: "channel",
-        meta: { label: "Channel" },
+        meta: { label: "Channel", hideOnPhone: true },
         header: "Channel",
         filterFn: inList,
       },
@@ -110,7 +111,7 @@ export function OrdersTable() {
       },
       {
         accessorKey: "items",
-        meta: { label: "Items" },
+        meta: { label: "Items", hideOnPhone: true },
         header: ({ column }) => <SortableHeader column={column} title="Items" />,
         cell: ({ row }) => <span className="tabular-nums">{row.original.items}</span>,
         enableGlobalFilter: false,
@@ -128,6 +129,7 @@ export function OrdersTable() {
       },
       {
         id: "actions",
+        meta: { hideOnPhone: true },
         enableHiding: false,
         size: 40,
         cell: ({ row }) => {
