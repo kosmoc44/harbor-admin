@@ -1,28 +1,12 @@
 "use client";
 
-import { products, orderStatuses, type Order, type OrderStatus } from "@/lib/data";
+import { orderStatuses, type Order, type OrderStatus } from "@/lib/data";
 import { currency, formatDate } from "@/lib/utils";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Separator } from "@/components/ui/separator";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusBadge } from "@/components/status-badge";
-
-/** Builds a stable list of line items for an order from its id. */
-function lineItems(order: Order) {
-  const seed = Number(order.id.replace(/\D/g, ""));
-  const lines = Array.from({ length: Math.min(order.items, 3) }, (_, i) => products[(seed * (i + 3)) % products.length]);
-  const subtotal = lines.reduce((s, p) => s + p.price, 0);
-  const scale = order.total / subtotal;
-  const result = lines.map((p, i) => {
-    const qty = i === 0 ? order.items - (lines.length - 1) : 1;
-    return { ...p, qty, amount: Math.round(p.price * scale * qty) };
-  });
-  // Make the lines add up to the order total exactly.
-  const rest = result.slice(1).reduce((s, l) => s + l.amount, 0);
-  result[0].amount = order.total - rest;
-  return result;
-}
 
 export function OrderSheet({
   order,
@@ -33,7 +17,7 @@ export function OrderSheet({
   onOpenChange: (open: boolean) => void;
   onStatusChange: (id: string, status: OrderStatus) => void;
 }) {
-  const items = order ? lineItems(order) : [];
+  const items = order?.lines ?? [];
   const shipping = order && order.total < 100 ? 8 : 0;
 
   return (
@@ -60,14 +44,14 @@ export function OrderSheet({
               <section className="grid gap-3 text-sm">
                 <h3 className="font-medium">Items</h3>
                 {items.map((item) => (
-                  <div key={item.id} className="flex items-start justify-between gap-4">
+                  <div key={item.productId} className="flex items-start justify-between gap-4">
                     <div>
                       <p>{item.name}</p>
                       <p className="text-xs text-muted-foreground">
                         {item.sku} · qty {item.qty}
                       </p>
                     </div>
-                    <span className="tabular-nums">{currency.format(item.amount)}</span>
+                    <span className="tabular-nums">{currency.format(item.price * item.qty)}</span>
                   </div>
                 ))}
                 <Separator />
