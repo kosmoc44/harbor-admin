@@ -20,7 +20,7 @@ export function RevenueChart() {
       <CardHeader>
         <CardTitle>Revenue</CardTitle>
         <CardDescription>
-          {currency.format(yearTotal)} this year, {(((yearTotal - lastTotal) / lastTotal) * 100).toFixed(1)}% more than
+          {currency.format(yearTotal)} this year so far, {(((yearTotal - lastTotal) / lastTotal) * 100).toFixed(1)}% more than
           2025
         </CardDescription>
       </CardHeader>

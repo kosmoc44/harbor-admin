@@ -1,15 +1,8 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { products } from "@/lib/data";
+import { topProducts as top } from "@/lib/data";
 import { currency } from "@/lib/utils";
 
-// Units sold are derived from the product price so the list stays stable.
-const top = products
-  .filter((p) => p.status === "Active")
-  .map((p, i) => ({ ...p, sold: Math.round(4200 / Math.sqrt(p.price)) + ((i * 7) % 23) }))
-  .sort((a, b) => b.sold * b.price - a.sold * a.price)
-  .slice(0, 5);
-
-const max = top[0].sold * top[0].price;
+const max = top[0].revenue;
 
 export function TopProducts() {
   return (
@@ -21,7 +14,7 @@ export function TopProducts() {
       <CardContent>
         <ul className="grid gap-4">
           {top.map((p) => {
-            const revenue = p.sold * p.price;
+            const { revenue } = p;
             return (
               <li key={p.id} className="grid gap-1.5">
                 <div className="flex items-baseline justify-between gap-2 text-sm">
