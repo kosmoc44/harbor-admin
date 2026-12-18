@@ -279,10 +279,79 @@ export const kpis = (() => {
     const t = Date.parse(c.joined);
     return t >= TODAY - 60 * DAY && t < TODAY - 30 * DAY;
   }).length;
+  const item = (value: number, prev: number) => ({ value, previous: prev, change: change(value, prev) });
   return {
-    revenue: { value: revenue(current), change: change(revenue(current), revenue(previous)) },
-    orders: { value: current.length, change: change(current.length, previous.length) },
-    aov: { value: aov(current), change: change(aov(current), aov(previous)) },
-    customers: { value: newCustomers, change: change(newCustomers, prevNew) },
+    revenue: item(revenue(current), revenue(previous)),
+    orders: item(current.length, previous.length),
+    aov: item(aov(current), aov(previous)),
+    customers: item(newCustomers, prevNew),
   };
 })();
+
+/** One point per day for the 30 days before TODAY, for the small charts on the overview cards. */
+export const kpiTrend = Array.from({ length: 30 }, (_, i) => {
+  const start = TODAY - (30 - i) * DAY;
+  const day = orders.filter((o) => {
+    const t = Date.parse(o.date);
+    return t >= start && t < start + DAY && o.status !== "Cancelled";
+  });
+  const paid = day.filter(isSale);
+  const revenue = paid.reduce((s, o) => s + o.total, 0);
+  return {
+    date: new Date(start).toISOString(),
+    revenue,
+    orders: day.length,
+    aov: paid.length ? Math.round(revenue / paid.length) : 0,
+    customers: customers.filter((c) => {
+      const t = Date.parse(c.joined);
+      return t >= start && t < start + DAY;
+    }).length,
+  };
+});
+
+/** Goals for the current month, so far. Targets are last month's numbers plus about 10%. */
+export const monthGoals = (() => {
+  const now = new Date(TODAY);
+  const monthStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+  const lastStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1);
+  const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
+  const daysPassed = Math.round((TODAY - monthStart) / DAY);
+  const between = (from: number, to: number) =>
+    orders.filter((o) => {
+      const t = Date.parse(o.date);
+      return t >= from && t < to && o.status !== "Cancelled";
+    });
+  const joinedBetween = (from: number, to: number) =>
+    customers.filter((c) => {
+      const t = Date.parse(c.joined);
+      return t >= from && t < to;
+    }).length;
+  const sum = (list: Order[]) => list.filter(isSale).reduce((s, o) => s + o.total, 0);
+  const round = (n: number, step: number) => Math.ceil(n / step) * step;
+  const thisMonth = between(monthStart, TODAY);
+  const lastMonth = between(lastStart, monthStart);
+  return {
+    month: now.toLocaleDateString("en-US", { month: "long", timeZone: "UTC" }),
+    daysPassed,
+    daysInMonth,
+    items: [
+      { key: "revenue", label: "Revenue", value: sum(thisMonth), target: round(sum(lastMonth) * 1.1, 1000), money: true },
+      { key: "orders", label: "Orders", value: thisMonth.length, target: round(lastMonth.length * 1.1, 5), money: false },
+      {
+        key: "customers",
+        label: "New customers",
+        value: joinedBetween(monthStart, TODAY),
+        target: round(joinedBetween(lastStart, monthStart) * 1.1, 1),
+        money: false,
+      },
+    ],
+  };
+})();
+
+/** Things that need attention, shown in the bell menu and the sidebar. */
+export const attention = {
+  pendingOrders: orders.filter((o) => o.status === "Pending").length,
+  outOfStock: products.filter((p) => p.stock === 0 && p.status === "Active"),
+  lowStock: products.filter((p) => p.stock > 0 && p.stock < 10 && p.status === "Active"),
+  latestOrder: orders[0],
+};
