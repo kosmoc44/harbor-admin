@@ -78,7 +78,7 @@ export function ProductsTable() {
       { accessorKey: "sku", meta: { label: "SKU" }, header: "SKU" },
       {
         accessorKey: "category",
-        meta: { label: "Category" },
+        meta: { label: "Category", hideOnPhone: true },
         header: ({ column }) => <SortableHeader column={column} title="Category" />,
         filterFn: inList,
       },
@@ -91,7 +91,7 @@ export function ProductsTable() {
       },
       {
         accessorKey: "stock",
-        meta: { label: "Stock" },
+        meta: { label: "Stock", hideOnPhone: true },
         header: ({ column }) => <SortableHeader column={column} title="Stock" />,
         cell: ({ row }) => <StockCell stock={row.original.stock} />,
         enableGlobalFilter: false,
