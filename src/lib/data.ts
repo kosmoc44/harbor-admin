@@ -50,6 +50,15 @@ export type Customer = {
   segment: "New" | "Returning" | "VIP";
 };
 
+export type OrderLine = {
+  productId: string;
+  name: string;
+  sku: string;
+  category: Category;
+  price: number;
+  qty: number;
+};
+
 export type Order = {
   id: string;
   customerId: string;
@@ -61,6 +70,7 @@ export type Order = {
   status: OrderStatus;
   channel: Channel;
   payment: "Card" | "PayPal" | "Bank transfer";
+  lines: OrderLine[];
 };
 
 const productSeeds: [string, Category, number][] = [
@@ -113,7 +123,7 @@ const cities = [
   "Denver", "Oslo", "Cape Town", "Vienna",
 ];
 
-const customerCount = 64;
+const customerCount = 120;
 const usedNames = new Set<string>();
 const baseCustomers = Array.from({ length: customerCount }, (_, i) => {
   let name = "";
@@ -126,7 +136,7 @@ const baseCustomers = Array.from({ length: customerCount }, (_, i) => {
     name,
     email: `${first}.${last}@example.com`,
     city: pick(cities),
-    joined: new Date(TODAY - between(20, 720) * DAY).toISOString(),
+    joined: new Date(TODAY - between(2, 720) * DAY).toISOString(),
   };
 });
 
@@ -151,83 +161,126 @@ function weightedStatus(daysAgo: number): OrderStatus {
   return "Delivered";
 }
 
-export const orders: Order[] = Array.from({ length: 260 }, (_, i) => {
-  const customer = pick(baseCustomers);
-  const daysAgo = Math.floor(Math.pow(rand(), 1.6) * 330);
-  const items = between(1, 5);
-  const total = Array.from({ length: items }, () => pick(products).price).reduce((a, b) => a + b, 0);
+/** Orders that count as sales: not cancelled and not refunded. */
+export const isSale = (o: Pick<Order, "status">) => o.status !== "Cancelled" && o.status !== "Refunded";
+
+export const orders: Order[] = Array.from({ length: 700 }, (_, i) => {
+  const daysAgo = Math.floor(Math.pow(rand(), 1.35) * 345);
+  const time = TODAY - daysAgo * DAY - between(1, 23) * 3_600_000;
+  // Only customers who had already signed up can place this order.
+  const eligible = baseCustomers.filter((c) => Date.parse(c.joined) <= time);
+  const customer = pick(eligible.length ? eligible : baseCustomers);
+  const picked = new Set<Product>();
+  const lineCount = between(1, 3);
+  while (picked.size < lineCount) picked.add(pick(products));
+  const lines: OrderLine[] = [...picked].map((p) => ({
+    productId: p.id,
+    name: p.name,
+    sku: p.sku,
+    category: p.category,
+    price: p.price,
+    qty: p.price > 150 ? 1 : between(1, 2),
+  }));
   return {
-    id: `HB-${(10480 - i).toString()}`,
+    id: `HB-${(10900 - i).toString()}`,
     customerId: customer.id,
     customer: customer.name,
     email: customer.email,
-    date: new Date(TODAY - daysAgo * DAY - between(0, 23) * 3_600_000).toISOString(),
-    items,
-    total,
+    date: new Date(time).toISOString(),
+    items: lines.reduce((sum, l) => sum + l.qty, 0),
+    total: lines.reduce((sum, l) => sum + l.price * l.qty, 0),
     status: weightedStatus(daysAgo),
     channel: rand() < 0.62 ? "Online store" : rand() < 0.75 ? "Marketplace" : "Wholesale",
     payment: rand() < 0.7 ? "Card" : rand() < 0.7 ? "PayPal" : "Bank transfer",
+    lines,
   } satisfies Order;
 }).sort((a, b) => b.date.localeCompare(a.date));
 
-export const customers: Customer[] = baseCustomers.map((c) => {
+const sales = orders.filter(isSale);
+
+const customerTotals = baseCustomers.map((c) => {
   const own = orders.filter((o) => o.customerId === c.id && o.status !== "Cancelled");
-  const spent = own.filter((o) => o.status !== "Refunded").reduce((sum, o) => sum + o.total, 0);
-  return {
-    ...c,
-    orders: own.length,
-    spent,
-    segment: spent > 1400 ? "VIP" : own.length > 1 ? "Returning" : "New",
-  };
+  const spent = own.filter(isSale).reduce((sum, o) => sum + o.total, 0);
+  return { ...c, orders: own.length, spent };
 });
+// The top 15% of customers by spend are VIPs.
+const vipLine = [...customerTotals].sort((a, b) => b.spent - a.spent)[Math.floor(customerTotals.length * 0.15)].spent;
+
+export const customers: Customer[] = customerTotals.map((c) => ({
+  ...c,
+  segment: c.spent > vipLine ? "VIP" : c.orders > 1 ? "Returning" : "New",
+}));
 
 const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** Revenue per month for this year and last year. */
+/** Revenue per month: this year from the orders above, last year made up for comparison. */
 export const monthlyRevenue = months.map((month, i) => {
-  const season = 1 + 0.35 * Math.sin(((i - 2) / 12) * Math.PI * 2) + (i >= 10 ? 0.45 : 0);
-  const thisYear = Math.round((18_000 + i * 900) * season + between(-1500, 1500));
+  const thisYear = sales
+    .filter((o) => new Date(o.date).getUTCMonth() === i)
+    .reduce((sum, o) => sum + o.total, 0);
   const lastYear = Math.round(thisYear * (0.72 + rand() * 0.12));
   return { month, thisYear, lastYear };
 });
 
-/** Orders per day over the last 30 days. */
+/** Orders per day, by channel, for the 30 days before TODAY. */
 export const dailyOrders = Array.from({ length: 30 }, (_, i) => {
-  const date = new Date(TODAY - (29 - i) * DAY);
-  const weekend = [0, 6].includes(date.getUTCDay());
+  const start = TODAY - (30 - i) * DAY;
+  const day = orders.filter((o) => {
+    const t = Date.parse(o.date);
+    return t >= start && t < start + DAY && o.status !== "Cancelled";
+  });
+  const count = (channel: Channel) => day.filter((o) => o.channel === channel).length;
   return {
-    date: date.toISOString(),
-    label: date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }),
-    online: between(weekend ? 28 : 18, weekend ? 46 : 34),
-    marketplace: between(6, 16),
+    date: new Date(start).toISOString(),
+    label: new Date(start).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }),
+    online: count("Online store"),
+    marketplace: count("Marketplace"),
+    wholesale: count("Wholesale"),
   };
 });
 
-export const salesByCategory = categories.map((category, i) => ({
+/** Sales per category, from the order lines. */
+export const salesByCategory = categories.map((category) => ({
   category,
-  sales: [38_400, 29_800, 33_100, 21_600, 44_900][i],
+  sales: sales
+    .flatMap((o) => o.lines)
+    .filter((l) => l.category === category)
+    .reduce((sum, l) => sum + l.price * l.qty, 0),
   fill: `var(--color-${category.toLowerCase()})`,
 }));
+
+/** Best-selling products by revenue, from the order lines. */
+export const topProducts = products
+  .map((p) => {
+    const lines = sales.flatMap((o) => o.lines).filter((l) => l.productId === p.id);
+    const sold = lines.reduce((sum, l) => sum + l.qty, 0);
+    return { ...p, sold, revenue: sold * p.price };
+  })
+  .sort((a, b) => b.revenue - a.revenue)
+  .slice(0, 5);
 
 /** Summary numbers for the overview cards (30 days vs the 30 days before). */
 export const kpis = (() => {
   const inRange = (from: number, to: number) =>
     orders.filter((o) => {
       const t = Date.parse(o.date);
-      return t > TODAY - from * DAY && t <= TODAY - to * DAY && o.status !== "Cancelled";
+      return t >= TODAY - from * DAY && t < TODAY - to * DAY && o.status !== "Cancelled";
     });
-  const current = inRange(30, -1);
+  const current = inRange(30, 0);
   const previous = inRange(60, 30);
-  const sum = (list: Order[]) => list.reduce((s, o) => s + o.total, 0);
+  const revenue = (list: Order[]) => list.filter(isSale).reduce((s, o) => s + o.total, 0);
+  const aov = (list: Order[]) => {
+    const paid = list.filter(isSale);
+    return paid.length ? revenue(list) / paid.length : 0;
+  };
   const change = (a: number, b: number) => (b === 0 ? 0 : ((a - b) / b) * 100);
-  const aov = (list: Order[]) => (list.length ? sum(list) / list.length : 0);
-  const newCustomers = customers.filter((c) => Date.parse(c.joined) > TODAY - 30 * DAY).length;
+  const newCustomers = customers.filter((c) => Date.parse(c.joined) >= TODAY - 30 * DAY).length;
   const prevNew = customers.filter((c) => {
     const t = Date.parse(c.joined);
-    return t > TODAY - 60 * DAY && t <= TODAY - 30 * DAY;
+    return t >= TODAY - 60 * DAY && t < TODAY - 30 * DAY;
   }).length;
   return {
-    revenue: { value: sum(current), change: change(sum(current), sum(previous)) },
+    revenue: { value: revenue(current), change: change(revenue(current), revenue(previous)) },
     orders: { value: current.length, change: change(current.length, previous.length) },
     aov: { value: aov(current), change: change(aov(current), aov(previous)) },
     customers: { value: newCustomers, change: change(newCustomers, prevNew) },
