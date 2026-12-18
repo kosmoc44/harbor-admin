@@ -12,7 +12,7 @@ const variant: Record<OrderStatus, "success" | "warning" | "info" | "destructive
 
 export function StatusBadge({ status }: { status: OrderStatus }) {
   return (
-    <Badge variant={variant[status]}>
+    <Badge variant={variant[status]} className="rounded-full">
       <span className="size-1.5 rounded-full bg-current" />
       {status}
     </Badge>
