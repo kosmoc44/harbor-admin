@@ -47,13 +47,13 @@ export function OrdersChart() {
           </Tabs>
         </CardAction>
       </CardHeader>
-      <div className="grid gap-3 px-6">
+      <div className="flex flex-1 flex-col gap-3 px-6">
         <SeriesToggle
           items={keys.map((key) => ({ key, ...config[key], value: sumOf(key) }))}
           hidden={hidden}
           onToggle={toggle}
         />
-        <ChartContainer config={config} className="aspect-auto h-60">
+        <ChartContainer config={config} className="aspect-auto min-h-60 flex-1">
           <BarChart data={data} margin={{ left: 0, right: 8, top: 12 }}>
             <CartesianGrid vertical={false} strokeDasharray="3 3" />
             <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} />

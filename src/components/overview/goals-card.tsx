@@ -15,7 +15,7 @@ export function GoalsCard() {
           Day {daysPassed} of {daysInMonth}. Targets are last month plus 10%.
         </CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-5">
+      <CardContent className="flex flex-1 flex-col gap-5">
         {items.map((g) => {
           const share = g.value / g.target;
           const ahead = share >= pace;
@@ -63,7 +63,7 @@ export function GoalsCard() {
             </div>
           );
         })}
-        <p className="flex items-start gap-2 rounded-lg bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground">
+        <p className="mt-auto flex items-start gap-2 rounded-lg bg-muted/50 px-3 py-2.5 text-xs text-muted-foreground">
           <CalendarDaysIcon className="mt-px size-3.5 shrink-0" />
           The small line on each bar shows where you should be by today to hit the target.
         </p>
